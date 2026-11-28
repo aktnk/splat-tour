@@ -24,7 +24,7 @@ import { setupEntranceInteraction } from "./entrance-interaction";
 import { setupMeshScreen } from "./mesh-screen";
 import { setupOverlayScreens } from "./overlay-screens";
 import { setupStatusOverlay } from "./status-overlay";
-import { setupCollisionOverlay, setupVoxelOverlay } from "./collision-overlay";
+import { setupVoxelOverlay } from "./voxel-overlay";
 import { setupDebugPanel } from "./debug-panel";
 import { parseVoxelGrid } from "./voxel-grid";
 import { setupWalker, type WalkOptions } from "./walk";
@@ -51,7 +51,7 @@ const BASE_JOYSTICK_SPEED = 2.0;
 const LOOK_YAW_SPEED = (60 * Math.PI) / 180;
 const LOOK_PITCH_SPEED = (40 * Math.PI) / 180;
 const MAX_PITCH = (85 * Math.PI) / 180;
-// For voxels tried with ?debug=1 "歩いてみる" (a scene's walk settings have their own).
+// For voxels tried with ?debug=1 "ボクセルを選んで歩く" (a scene's walk settings have their own).
 const CHILD_EYE_HEIGHT = 1.1;
 const JUMP_HEIGHT = 0.5;
 // Hide the loading indicator even if the initial view shows no splats.
@@ -161,8 +161,6 @@ export async function startTour({
       debug.showAlignProgress(0);
     },
     onCapture: () => void saveCapture(),
-    onCollisionFile: (file) => collisionOverlay.load(file),
-    onCollisionOptions: (options) => collisionOverlay.setOptions(options),
     onVoxelFiles: async (json, bin) => {
       const grid = parseVoxelGrid(JSON.parse(await json.text()), await bin.arrayBuffer());
       walker.setGrid(grid, splatView.root);
@@ -192,9 +190,8 @@ export async function startTour({
   for (const note of manifestNotes) console.warn(`manifest.json: ${note}`);
   debug.showWarnings(manifestNotes);
   // Only used with ?debug=1; cleared when another scene loads.
-  const collisionOverlay = setupCollisionOverlay(splatView.root, () => loop.invalidate());
-  // ?debug=1 "歩いてみる": walking on voxel data picked in the panel.
-  // Walking: the scene's walk settings, or voxels tried with ?debug=1 "歩いてみる".
+  // ?debug=1 "ボクセルを選んで歩く": walking on voxel data picked in the panel.
+  // Walking: the scene's walk settings, or voxels tried with ?debug=1 "ボクセルを選んで歩く".
   const walker = setupWalker({ eyeHeight: 1.6, radius: 0.2, stepHeight: 0.35, jumpHeight: JUMP_HEIGHT, ignoreSpecks: true });
   // The invisible walls stop the walking body as the scan's voxels do.
   // ...and so does the outer boundary.
@@ -251,7 +248,7 @@ export async function startTour({
     walker.jump();
     loop.invalidate();
   }
-  // Where walking last stopped, shown with ?debug=1 "歩いてみる".
+  // Where walking last stopped, shown with ?debug=1 "ボクセルを選んで歩く".
   const blockMarker = new THREE.Mesh(
     new THREE.SphereGeometry(1, 12, 8),
     new THREE.MeshBasicMaterial({ color: 0xff3b3b, depthTest: false, transparent: true, opacity: 0.8 }),
@@ -469,7 +466,6 @@ export async function startTour({
       boundary.setScene(null, splatView.root);
       plates.setScene(null, splatView.root);
       walker.setSolid(null);
-      collisionOverlay.clear();
       walker.setGrid(null, null);
       walkBase = null;
       moveMode.setAvailable(false);

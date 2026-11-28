@@ -1,5 +1,5 @@
 // Reads the sparse voxel octree splat-transform writes for collision
-// (`.voxel.json` + `.voxel.bin`, e.g. with --collision-mesh) and answers
+// (`.voxel.json` + `.voxel.bin`) and answers
 // whether a point is inside a solid voxel.
 //
 // Format (splat-transform 3.10, version "1.1"): the .bin holds `nodeCount`
