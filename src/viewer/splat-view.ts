@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SplatMesh, type SparkRenderer } from "@sparkjsdev/spark";
 import type { Bounds, Scene, Vec3, View } from "../core/manifest";
+import type { SplatAlign } from "./plugins";
 
 // Owns the splat of the current scene. The splat and everything positioned in
 // scene-local coordinates (entrance markers) live under `root`, which carries
@@ -11,8 +12,12 @@ const DEG = Math.PI / 180;
 export interface SplatView {
   root: THREE.Group;
   getMesh(): SplatMesh | null;
-  /** Replaces the current splat; resolves once it is initialized. */
-  load(scene: Scene, url: string): Promise<void>;
+  /**
+   * Replaces the current splat; resolves once it is initialized. `paged` and
+   * `align` (its place in the scene's frame, for a plugin's other splat of
+   * the scene) default to the scene's own splat.
+   */
+  load(scene: Scene, url: string, options?: { paged?: boolean; align?: SplatAlign }): Promise<void>;
   /**
    * True until the loaded splat has produced visible splats; for a streamed
    * (paged) splat, until its first chunk, the coarse levels, has arrived.
@@ -70,7 +75,7 @@ export function setupSplatView(
     getMesh() {
       return mesh;
     },
-    async load(s: Scene, url: string) {
+    async load(s: Scene, url: string, options = {}) {
       if (mesh) {
         root.remove(mesh);
         mesh.dispose();
@@ -81,8 +86,15 @@ export function setupSplatView(
       camera.fov = s.camera.fov;
       camera.updateProjectionMatrix();
 
-      const next = new SplatMesh({ url, paged: s.splat.paged });
+      const next = new SplatMesh({ url, paged: options.paged ?? s.splat.paged });
       next.recolor.setScalar(s.render.exposure);
+      const align = options.align;
+      if (align) {
+        next.position.set(...align.position);
+        next.rotation.set(align.rotation[0] * DEG, align.rotation[1] * DEG, align.rotation[2] * DEG, "XYZ");
+        next.scale.setScalar(align.scale);
+        next.updateMatrixWorld(true);
+      }
       mesh = next;
       root.add(next);
       await next.initialized;

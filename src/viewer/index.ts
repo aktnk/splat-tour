@@ -7,6 +7,7 @@
 // the setupX parts can be composed without it.
 
 export { startTour, type TourOptions } from "./tour";
+export type { SplatAlign, SplatChoice, TourPlugin, TourPluginContext, TourPluginHooks } from "./plugins";
 export { setupScene, type SceneContext } from "./scene";
 export { setupJoystick, setupSparkControls, type AppControls, type Joystick } from "./controls";
 export { defaultFrameLoopOptions, setupFrameLoop, type FrameLoop, type FrameLoopOptions } from "./frame-loop";
