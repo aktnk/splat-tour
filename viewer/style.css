@@ -585,14 +585,12 @@ body[data-screen="web"] :is(#joystick-zone, #look-zone, #jump-btn, #settings-pan
   width: 4.5em;
 }
 
-#debug-collision summary,
 #debug-walk summary {
   cursor: pointer;
   color: var(--muted);
 }
 
-#debug-walk-options,
-#debug-collision-options {
+#debug-walk-options {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -623,7 +621,7 @@ body[data-screen="web"] :is(#joystick-zone, #look-zone, #jump-btn, #settings-pan
   letter-spacing: 0.05em;
 }
 
-/* ?debug=1 "歩いてみる": the floor, then what the voxel overlay shows. */
+/* ?debug=1 "ボクセルを選んで歩く": the floor, then what the voxel overlay shows. */
 #debug-walk-info {
   white-space: pre-line;
 }

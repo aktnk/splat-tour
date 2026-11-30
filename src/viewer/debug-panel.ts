@@ -1,11 +1,10 @@
-// Authoring aid shown with ?debug=1 until the editor can export manifests:
+// Authoring aid shown with ?debug=1, for writing a manifest by hand:
 // shows the current view and the scene-local point under a click as JSON
 // ready to paste into the manifest, levels a tilted scene from three clicks
 // on the floor, saves the current view as an image for an entrance's
-// thumbnail, overlays a collision mesh (collision-overlay.ts), and walks on
-// voxel data (walk.ts) to try the walking mode on a real scan.
-
-import type { AxisCorrection, CollisionOverlayInfo } from "./collision-overlay";
+// thumbnail, and walks on voxel data chosen as files (walk.ts) to try a
+// scan's voxels before writing them into the manifest, and to find out what
+// stops the walker.
 
 export interface DebugSnapshot {
   sceneId: string;
@@ -23,7 +22,7 @@ export interface DebugPanel {
   /** Progress of the floor alignment (points clicked so far). */
   showAlignProgress(count: number): void;
   showAlignResult(transformJson: string | null): void;
-  /** Status line of "歩いてみる" (e.g. the ground under the camera). */
+  /** Status line of "ボクセルを選んで歩く" (e.g. the ground under the camera). */
   showWalkInfo(text: string): void;
   /** Problems with the manifest that did not stop it loading (e.g. unknown, misspelt fields). */
   showWarnings(warnings: string[]): void;
@@ -49,8 +48,6 @@ export function setupDebugPanel(
   handlers: {
     onAlignStart(): void;
     onCapture(): void;
-    onCollisionFile(file: File): Promise<CollisionOverlayInfo>;
-    onCollisionOptions(options: { axis: AxisCorrection; wireframe: boolean; visible: boolean }): void;
     /** The .voxel.json and .voxel.bin picked together; resolves to a summary. */
     onVoxelFiles(json: File, bin: File): Promise<string>;
     onWalkSettings(settings: WalkPanelSettings): void;
@@ -74,36 +71,6 @@ export function setupDebugPanel(
   (document.getElementById("debug-capture-btn") as HTMLButtonElement).addEventListener("click", () =>
     handlers.onCapture(),
   );
-
-  const collisionFile = document.getElementById("debug-collision-file") as HTMLInputElement;
-  const collisionAxis = document.getElementById("debug-collision-axis") as HTMLSelectElement;
-  const collisionWire = document.getElementById("debug-collision-wire") as HTMLInputElement;
-  const collisionVisible = document.getElementById("debug-collision-visible") as HTMLInputElement;
-  const collisionInfo = document.getElementById("debug-collision-info") as HTMLElement;
-  const collisionOptions = () =>
-    handlers.onCollisionOptions({
-      axis: collisionAxis.value as AxisCorrection,
-      wireframe: collisionWire.checked,
-      visible: collisionVisible.checked,
-    });
-  for (const el of [collisionAxis, collisionWire, collisionVisible]) {
-    el.addEventListener("change", collisionOptions);
-  }
-  collisionFile.addEventListener("change", async () => {
-    const file = collisionFile.files?.[0];
-    if (!file) return;
-    collisionInfo.textContent = "読み込み中…";
-    try {
-      const info = await handlers.onCollisionFile(file);
-      collisionOptions();
-      const size = info.size.map((n) => n.toFixed(2)).join(" × ");
-      collisionInfo.textContent = `${info.triangles.toLocaleString()} 三角形 | ${(info.bytes / 1e6).toFixed(1)} MB | 大きさ ${size}`;
-    } catch (err) {
-      collisionInfo.textContent = `読み込めませんでした: ${err instanceof Error ? err.message : String(err)}`;
-    }
-    // The same file can be chosen again after it was rewritten.
-    collisionFile.value = "";
-  });
 
   const walkFiles = document.getElementById("debug-walk-files") as HTMLInputElement;
   const walkOn = document.getElementById("debug-walk-on") as HTMLInputElement;
