@@ -835,6 +835,9 @@ export async function startTour({
   canvas.addEventListener(
     "wheel",
     (event) => {
+      // The wheel is the viewer's own (eased, below): Spark's pointer
+      // controls would also jump 0.15 m per notch on top of it.
+      controls.pointerControls.scroll.set(0, 0, 0);
       if (screen !== "scene" || busy || glide) return;
       event.preventDefault();
       autoWalk = null;
