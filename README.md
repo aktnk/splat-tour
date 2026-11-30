@@ -82,6 +82,36 @@ import "splat-tour/viewer.css";
 import viewerHtml from "splat-tour/viewer.html?raw"; // <body> の中身を自分のページに入れる（<script> は除く）
 ```
 
+### プラグイン
+
+ビューアに機能を足すときは、`startTour()` の `plugins` にプラグインを渡します（型は `TourPlugin`、詳しくは `src/viewer/plugins.ts`）。プラグインができることは次のとおりです。
+
+- manifest の自分の項目を読む（`manifestJson` / `sceneJson()`）。`manifestKeys` に書いた項目は、`?debug=1` で「使われていません」と出なくなります。
+- シーンを読み込むとき、そのシーンの別の 3DGS を選ぶ（`sceneSplat`）。シーンの座標に合わせるための移動・回転・大きさ（`align`）と、その 3DGS から作った当たり判定（`voxels`）も渡せます。
+- 今のシーンの 3DGS を、視点・歩く/飛ぶ・「初期位置」を保ったまま読み込み直す（`reloadSplat()`）。直前の画面を残して、次の 3DGS が描けたら消します。
+- 画面の上中央（`#plugin-controls`）に自分の操作を置く。3Dモデルや Web ページの画面では隠れます。
+- シーンを読み込んだ後・離れる前に呼ばれる（`sceneLoaded` / `sceneLeft`）。
+
+```ts
+import { startTour, type TourPlugin } from "splat-tour";
+
+const plugin: TourPlugin = {
+  name: "my-plugin",
+  manifestKeys: { scene: ["myField"] },
+  setup(tour) {
+    return {
+      sceneSplat(scene) {
+        const field = tour.sceneJson(scene.id)?.myField; // manifest の自分の項目
+        return field ? { url: "other.rad", align: { position: [0, 0, 0], rotation: [0, 90, 0], scale: 1 } } : undefined;
+      },
+    };
+  },
+};
+await startTour({ canvas, manifestUrl, debug: false, plugins: [plugin] });
+```
+
+プラグインがないビューアで同じ manifest を開くと、プラグインの項目は無視され、シーンはそのシーンの 3DGS で表示されます。
+
 ## 仕様
 
 機能の詳細は [docs/spec/specification.md](./docs/spec/specification.md) を参照。

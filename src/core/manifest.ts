@@ -586,13 +586,15 @@ function isObject(value: unknown): value is Json {
 /**
  * Fields of a manifest (as read from the file) that the viewer does not
  * use, e.g. misspelt ones, as messages with their path. Empty when all are
- * known; never throws (the manifest may be invalid too).
+ * known; never throws (the manifest may be invalid too). `extraKeys` adds
+ * fields read by viewer plugins, by kind ("scene", "entrance", ...).
  */
-export function manifestWarnings(value: unknown): string[] {
+export function manifestWarnings(value: unknown, extraKeys: Partial<Record<string, readonly string[]>> = {}): string[] {
   const warnings: string[] = [];
   const check = (o: unknown, kind: string, path: string) => {
     if (!isObject(o)) return;
-    const known = KNOWN_KEYS[kind];
+    // Fields read by plugins (extraKeys) count as known.
+    const known = [...KNOWN_KEYS[kind], ...(extraKeys[kind] ?? [])];
     for (const key of Object.keys(o)) {
       if (known.includes(key) || key.startsWith("_") || key.startsWith("$")) continue;
       const lower = key.toLowerCase();

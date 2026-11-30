@@ -530,9 +530,28 @@ button {
   }
 }
 
+/* Controls of viewer plugins (plugins.ts): top centre, below the header. */
+#plugin-controls {
+  position: fixed;
+  top: calc(52px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+#plugin-controls > * {
+  pointer-events: auto;
+}
+
 /* A model or web page is shown: the scene's controls are not for it. */
-body[data-screen="mesh"] :is(#joystick-zone, #look-zone, #jump-btn, #settings-panel, #settings-btn),
-body[data-screen="web"] :is(#joystick-zone, #look-zone, #jump-btn, #settings-panel, #settings-btn) {
+body[data-screen="mesh"] :is(#joystick-zone, #look-zone, #jump-btn, #settings-panel, #settings-btn, #plugin-controls),
+body[data-screen="web"] :is(#joystick-zone, #look-zone, #jump-btn, #settings-panel, #settings-btn, #plugin-controls) {
   display: none;
 }
 

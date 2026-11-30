@@ -40,6 +40,7 @@ import { setupFloorCursor } from "./floor-cursor";
 import { levelingRotation } from "./floor-align";
 import { assertAssetAvailable } from "./asset-check";
 import { captureExtension, captureFrame } from "./capture";
+import type { SplatChoice, TourPlugin, TourPluginContext, TourPluginHooks } from "./plugins";
 
 // Composition root of the web viewer: loads the manifest, shows the start
 // scene and moves between scenes, the mesh screen and the web screen.
@@ -101,10 +102,15 @@ export interface TourOptions {
   debug: boolean;
   /** Scene to open instead of startSceneId (authoring aid). */
   startSceneId?: string;
+  /** Features added from outside this package (see plugins.ts). */
+  plugins?: TourPlugin[];
 }
 
-/** The manifest, and the fields of the file it does not use (see manifestWarnings). */
-async function fetchManifest(url: string): Promise<{ manifest: Manifest; warnings: string[] }> {
+/** The manifest, the file's JSON, and the fields of the file nobody uses (see manifestWarnings). */
+async function fetchManifest(
+  url: string,
+  plugins: TourPlugin[],
+): Promise<{ manifest: Manifest; json: unknown; warnings: string[] }> {
   const response = await fetch(url, { cache: "no-cache" });
   if (!response.ok) {
     const hint =
@@ -114,7 +120,14 @@ async function fetchManifest(url: string): Promise<{ manifest: Manifest; warning
     throw new Error(`manifest を読み込めません: ${url} (${response.status})${hint}`);
   }
   const json: unknown = await response.json();
-  return { manifest: parseManifest(json), warnings: manifestWarnings(json) };
+  // Fields the plugins read are not unused.
+  const extraKeys: Record<string, string[]> = {};
+  for (const plugin of plugins) {
+    for (const [kind, keys] of Object.entries(plugin.manifestKeys ?? {})) {
+      extraKeys[kind] = [...(extraKeys[kind] ?? []), ...(keys ?? [])];
+    }
+  }
+  return { manifest: parseManifest(json), json, warnings: manifestWarnings(json, extraKeys) };
 }
 
 export async function startTour({
@@ -122,13 +135,15 @@ export async function startTour({
   manifestUrl,
   debug: debugEnabled,
   startSceneId,
+  plugins = [],
 }: TourOptions): Promise<void> {
   const status = setupStatusOverlay(() => resetView());
   const absoluteManifestUrl = new URL(manifestUrl, window.location.href).href;
   let manifest: Manifest;
+  let manifestJson: unknown;
   let manifestNotes: string[];
   try {
-    ({ manifest, warnings: manifestNotes } = await fetchManifest(absoluteManifestUrl));
+    ({ manifest, json: manifestJson, warnings: manifestNotes } = await fetchManifest(absoluteManifestUrl, plugins));
   } catch (err) {
     status.showError(err instanceof Error ? err.message : String(err));
     return;
@@ -318,12 +333,22 @@ export async function startTour({
   const lastQuaternion = new THREE.Quaternion();
 
   const prefetch = setupPrefetch();
+  // The plugins' hooks (set up below, before the first scene loads).
+  const pluginHooks: TourPluginHooks[] = [];
+  /** The splat a plugin chose for a scene, if any (the first that answers). */
+  function splatChoice(s: Scene): SplatChoice | undefined {
+    for (const hooks of pluginHooks) {
+      const choice = hooks.sceneSplat?.(s);
+      if (choice) return choice;
+    }
+    return undefined;
+  }
   // Starts loading the scene an entrance leads to (its popup shows, or the visitor is near).
   const prefetchTarget = (entrance: Entrance) => {
     const { target } = entrance;
     if (target.type !== "scene") return;
     const next = manifest.scenes.find((s) => s.id === target.sceneId);
-    if (next && next !== current) prefetch.splat(assetUrl(next.splat.url));
+    if (next && next !== current) prefetch.splat(assetUrl(splatChoice(next)?.url ?? next.splat.url));
   };
   let lastPrefetchCheck = 0;
   const media = (entrance: Entrance) => {
@@ -449,13 +474,20 @@ export async function startTour({
     window.setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
 
-  async function loadScene(sceneId: string, view: View): Promise<void> {
+  /**
+   * Loads a scene at a view. `again`: the same scene's splat once more (a
+   * plugin chose another): "初期位置" and the walk/fly mode stay as they were.
+   */
+  async function loadScene(sceneId: string, view: View, again = false): Promise<void> {
     busy = true;
     // Keep the scene being left on screen until the next one draws something.
     if (splatView.getMesh() && screen === "scene") transition.hold(() => renderer.render(scene, camera));
+    const walkingBefore = walker.isEnabled();
     try {
+      // (Not before the first scene: nothing was shown yet.)
+      if (!again && splatView.getMesh()) for (const hooks of pluginHooks) hooks.sceneLeft?.(current);
       current = findScene(manifest, sceneId);
-      entryView = view;
+      if (!again) entryView = view;
       alignPoints = null;
       glide = null;
       interaction.reset();
@@ -479,11 +511,13 @@ export async function startTour({
       loadStartedAt = performance.now();
       controls.fpsMovement.moveSpeed = baseMoveSpeed * current.camera.moveSpeed;
 
-      const splatUrl = assetUrl(current.splat.url);
+      // A plugin may show another splat of the scene (lined up with its own).
+      const choice = splatChoice(current);
+      const splatUrl = assetUrl(choice?.url ?? current.splat.url);
       await assertAssetAvailable(splatUrl);
       // The view is applied right after the transform, before the splat is
       // initialized, so streaming starts with the chunks around the arrival point.
-      const loading = splatView.load(current, splatUrl);
+      const loading = splatView.load(current, splatUrl, { paged: choice?.paged, align: choice?.align });
       splatView.applyView(view);
       await loading;
       // Viewpoints have no icon; they are reached from the table of contents.
@@ -495,7 +529,8 @@ export async function startTour({
       boundary.setScene(current, splatView.root);
       plates.setScene(current, splatView.root);
       walker.setSolid(plates.any() ? plates.solid : null);
-      if (current.walk) void loadWalk(current);
+      if (current.walk) void loadWalk(current, choice, again ? walkingBefore : undefined);
+      for (const hooks of pluginHooks) hooks.sceneLoaded?.(current);
     } catch (err) {
       transition.reveal();
       status.showError(`「${current.title}」を読み込めません: ${err instanceof Error ? err.message : String(err)}`);
@@ -507,31 +542,37 @@ export async function startTour({
 
   // The scene's collision voxels, loaded after its splat; until then (or if
   // they cannot be read) the scene is flown as without walk settings.
-  async function loadWalk(s: Scene): Promise<void> {
+  // `choice`: a plugin's splat of the scene, maybe with voxels of its own
+  // (in its frame); `walking`: keep this mode (the same scene loaded again).
+  async function loadWalk(s: Scene, choice: SplatChoice | undefined, walking?: boolean): Promise<void> {
     const settings = s.walk;
     if (!settings) return;
+    const voxels = choice?.voxels ?? settings.voxels;
+    const mesh = splatView.getMesh();
     try {
       const [meta, bin] = await Promise.all([
-        fetch(assetUrl(settings.voxels)).then((r) => {
-          if (!r.ok) throw new Error(`${settings.voxels}: ${r.status}`);
+        fetch(assetUrl(voxels)).then((r) => {
+          if (!r.ok) throw new Error(`${voxels}: ${r.status}`);
           return r.json();
         }),
-        fetch(assetUrl(voxelBinPath(settings.voxels))).then((r) => {
-          if (!r.ok) throw new Error(`${voxelBinPath(settings.voxels)}: ${r.status}`);
+        fetch(assetUrl(voxelBinPath(voxels))).then((r) => {
+          if (!r.ok) throw new Error(`${voxelBinPath(voxels)}: ${r.status}`);
           return r.arrayBuffer();
         }),
       ]);
-      if (current !== s) return;
-      walker.setGrid(parseVoxelGrid(meta, bin), splatView.root);
+      if (current !== s || splatView.getMesh() !== mesh) return;
+      // A plugin's splat's own voxels sit where that splat does (its align).
+      walker.setGrid(parseVoxelGrid(meta, bin), choice?.voxels && mesh ? mesh : splatView.root);
       // Coin shadows fall, and entrance walls stand, on the floor the voxels know.
       markers.setGround((point) => walker.groundAt(point));
       barriers.setGround((point) => walker.groundAt(point));
       walkBase = { ...settings, ignoreSpecks: true };
       applyEyeLevel();
-      walker.setEnabled(settings.start === "walk");
+      const mode = walking === undefined ? settings.start : walking ? "walk" : "fly";
+      walker.setEnabled(mode === "walk");
       // The view the scene opened at keeps its height until the visitor moves.
       walker.hold();
-      moveMode.setMode(settings.start);
+      moveMode.setMode(mode);
       moveMode.setAvailable(true);
       updateWalkControls();
       loop.invalidate();
@@ -1094,6 +1135,45 @@ export async function startTour({
       interaction.reset();
     }
   });
+
+  // Plugins, set up once the viewer is (their controls in #plugin-controls).
+  const pluginControls = document.getElementById("plugin-controls") ?? document.body.appendChild(
+    Object.assign(document.createElement("div"), { id: "plugin-controls" }),
+  );
+  const pluginParams = new URLSearchParams(window.location.search);
+  const pluginContext: TourPluginContext = {
+    manifest,
+    manifestJson,
+    sceneJson(sceneId) {
+      const scenes = (manifestJson as { scenes?: unknown })?.scenes;
+      if (!Array.isArray(scenes)) return undefined;
+      const found: unknown = scenes.find((s: unknown) => (s as { id?: unknown })?.id === sceneId);
+      return typeof found === "object" && found !== null ? (found as Record<string, unknown>) : undefined;
+    },
+    currentScene: () => current,
+    assetUrl,
+    params: pluginParams,
+    three: { scene, camera, renderer },
+    splatView,
+    controls: pluginControls,
+    invalidate: () => loop.invalidate(),
+    isBusy: () => busy || glide !== null,
+    async reloadSplat() {
+      if (busy || screen !== "scene") return;
+      glide = null;
+      stopClickMove();
+      await loadScene(current.id, splatView.currentView(), true);
+    },
+    prefetchSplat: (path) => prefetch.splat(assetUrl(path)),
+  };
+  for (const plugin of plugins) {
+    try {
+      const hooks = plugin.setup(pluginContext);
+      if (hooks) pluginHooks.push(hooks);
+    } catch (err) {
+      console.error(`plugin ${plugin.name}:`, err);
+    }
+  }
 
   await loadScene(current.id, current.initialView);
 }
