@@ -9,15 +9,24 @@ import type { SplatAlign } from "./plugins";
 
 const DEG = Math.PI / 180;
 
+/** A splat file's bytes as a stream (Spark reads it piece by piece). */
+export interface SplatStream {
+  stream: ReadableStream<Uint8Array>;
+  /** The file's size in bytes. */
+  length: number;
+}
+
 export interface SplatView {
   root: THREE.Group;
   getMesh(): SplatMesh | null;
   /**
    * Replaces the current splat; resolves once it is initialized. `paged` and
    * `align` (its place in the scene's frame, for a plugin's other splat of
-   * the scene) default to the scene's own splat.
+   * the scene) default to the scene's own splat. With `stream`, the file's
+   * bytes are read from it instead of fetched (`url` then only names the
+   * file, for its format), e.g. to read a large file in pieces.
    */
-  load(scene: Scene, url: string, options?: { paged?: boolean; align?: SplatAlign }): Promise<void>;
+  load(scene: Scene, url: string, options?: { paged?: boolean; align?: SplatAlign; stream?: SplatStream }): Promise<void>;
   /**
    * True until the loaded splat has produced visible splats; for a streamed
    * (paged) splat, until its first chunk, the coarse levels, has arrived.
@@ -86,7 +95,9 @@ export function setupSplatView(
       camera.fov = s.camera.fov;
       camera.updateProjectionMatrix();
 
-      const next = new SplatMesh({ url, paged: options.paged ?? s.splat.paged });
+      const next = options.stream
+        ? new SplatMesh({ stream: options.stream.stream, streamLength: options.stream.length, fileName: url })
+        : new SplatMesh({ url, paged: options.paged ?? s.splat.paged });
       next.recolor.setScalar(s.render.exposure);
       const align = options.align;
       if (align) {
