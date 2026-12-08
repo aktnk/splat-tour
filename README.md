@@ -2,6 +2,9 @@
 
 3D Gaussian Splatting（3DGS）で撮影した空間を、ブラウザ（PC・スマートフォン）で歩き回れるバーチャルツアーのWebビューアです。空間内に置いた入口アイコンにマウスを乗せる（スマホではタップする）と解説（テキスト・画像）が表示され、開くと別の3DGS・3Dモデル・Webページへ移動できます。
 
+[サンプルツアー：公園](https://park-tour.ak2tnk.workers.dev/)
+<img width="1464" height="785" alt="image" src="https://github.com/user-attachments/assets/428d6acc-48a1-46b2-b1de-22fb8837a63c" />
+
 ツアーの内容は `manifest.json`（JSON）に書きます。このリポジトリには、ビューアのほか、manifest を手で書くための補助（座標の表示・床合わせ）、3DGS や 3Dモデルの変換、公開用フォルダの作成の道具が入っていて、このリポジトリだけでツアーを作って公開できます。GUI で manifest を作る制作ツールは、別のプロジェクトで開発しています。
 
 [try-spark](https://github.com/aktnk/try-spark) での実装経験をもとに、ゼロから再実装しています。
